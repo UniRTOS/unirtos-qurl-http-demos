@@ -18,13 +18,18 @@
 #include "qosa_def.h"
 #include "qosa_log.h"
 #include "qurl.h"
+#if (defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+#include "qosa_wlan.h"
+#endif
 #include "unirtos_app_init_registry.h"
 #include "qosa_virtual_file.h"
 
 #define QOS_LOG_TAG                    LOG_TAG
 
 #define UNIR_HTTP_DEMO_TASK_STACK_SIZE 4096
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
 #define UNIR_HTTP_DEMP_PDPID           1
+#endif
 #define UNIR_HTTP_TEST                 1
 
 #define QURL_HTTP_APP_MAX(a, b)        (((a) > (b)) ? (a) : (b))
@@ -52,7 +57,9 @@ typedef struct
     int           ssl_ctxid;                    /*!< SSL context ID. */
     char          file_name[QOSA_VFS_PATH_MAX]; /*!< File name to download or upload. */
     int           fd;                           /*!< File descriptor, used for file operations. */
+#if !(defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC))     
     int           pdp_id;                       /*!< PDP context ID, used for mobile network data connection. */
+#endif
     qosa_uint32_t time_out;                     /*!< Timeout time, unit may be milliseconds. */
     qosa_uint32_t start_pos;                    /*!< Start position for download or upload. */
     qosa_uint32_t dload_want_size;              /*!< Expected download size. */
@@ -73,7 +80,66 @@ static char              head_data[] = "GET /get HTTP/1.1\r\nHost: httpbin.org\r
 /*===========================================================================
  *  Static API Functions
  ===========================================================================*/
+#if (defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
 
+static qosa_sem_t  wifi_sem = QOSA_NULL;
+
+static void qurl_http_wifi_event_cb(void *param)
+{
+    qosa_wlan_event_msg_t  *event_info = (qosa_wlan_event_msg_t *)param;
+
+    switch(event_info->event)
+    {
+    case QOSA_WLAN_EVT_STA_CONNECTED:
+        {
+            QLOGI("wlan connected!\n");
+        }
+        break;
+    case QOSA_WLAN_EVT_STA_GOT_IP:
+        {
+            QLOGI("wlan got ip!\n");
+            QLOGI("wifi_sem=%p\n", wifi_sem);
+            if(wifi_sem != QOSA_NULL)
+                qosa_sem_release(wifi_sem);
+        }
+        break;
+    case QOSA_WLAN_EVT_STA_DISCONNECTED:
+        {
+            QLOGI("wlan disconnected!\n");            
+        }
+        break;
+    case QOSA_WLAN_EVT_STA_PASSWORD_WRONG:
+    case QOSA_WLAN_EVT_STA_NO_AP_FOUND:
+    case QOSA_WLAN_EVT_STA_CONNECT_FAILED:
+        {
+            QLOGI("wlan connect failed!\n");
+        }
+        break;
+    default:
+        break;
+    }
+}
+static int qurl_http_wifi_active(void)
+{
+    qosa_wlan_network_t  wlan_cfg = {0};
+    qosa_wlan_sta_config_t sta_cfg = {0};
+    qosa_wlan_driver_init();
+
+    sta_cfg.dhcp_enabled = QOSA_TRUE;    
+    qosa_memcpy(sta_cfg.ssid, "cbq666", qosa_strlen("cbq666"));
+    qosa_memcpy(sta_cfg.pwd, "12345678", qosa_strlen("12345678"));
+    sta_cfg.ip.ipv4.addr_type = QOSA_WLAN_ADDR_TYPE_DHCP;
+
+    wlan_cfg.mode = QOSA_WLAN_MODE_STA;
+    wlan_cfg.sta_cfg = &sta_cfg;
+    
+    qosa_wlan_register_status_cb(qurl_http_wifi_event_cb);
+
+    qosa_wlan_start(&wlan_cfg);
+    
+    return 0;
+}
+#endif
 /**
  * @brief Get available space size
  *
@@ -361,8 +427,10 @@ qurl_ecode_t qurl_http_app_get(void)
     }
 
     // Required parameters
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
     // Set network ID (PDP context ID)
     qurl_core_setopt(core, QURL_OPT_NETWORK_ID, UNIR_HTTP_DEMP_PDPID);
+#endif
     // Set request URL, default HTTP:80 HTTPS:443
     ret = qurl_core_setopt(core, QURL_OPT_URL, "http://httpbin.org/get");
     if (ret != QURL_OK)
@@ -478,9 +546,10 @@ static qurl_ecode_t qurl_http_app_get_raw_head(void)
     {
         QLOGE("%x\r\n", ret);
     }
-
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
     // Set network ID and other callback functions
     qurl_core_setopt(core, QURL_OPT_NETWORK_ID, UNIR_HTTP_DEMP_PDPID);
+#endif
     // Request header callback function, can input complete request headers in callback
     qurl_core_setopt(core, QURL_OPT_READ_HEAD_CB, qurl_http_app_r_raw_head_cb);
     qurl_core_setopt(core, QURL_OPT_READ_HEAD_CB_ARG, &r_head_buf);
@@ -545,9 +614,10 @@ static qurl_ecode_t qurl_http_app_get_upload_head(void)
     {
         QLOGE("%x\r\n", ret);
     }
-
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
     // Configure network parameters and upload request header data
     qurl_core_setopt(core, QURL_OPT_NETWORK_ID, UNIR_HTTP_DEMP_PDPID);
+#endif
     // Request header callback function, can input complete request headers in callback
     qurl_core_setopt(core, QURL_OPT_UPLOAD_HEAD_DATA, head_data);
     qurl_core_setopt(core, QURL_OPT_UPLOAD_HEAD_SIZE, qosa_strlen(head_data));
@@ -611,9 +681,10 @@ static qurl_ecode_t qurl_http_app_get_upload_file_head(void)
     {
         QLOGE("%x\r\n", ret);
     }
-
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
     // Configure network parameters and callback functions
     qurl_core_setopt(core, QURL_OPT_NETWORK_ID, UNIR_HTTP_DEMP_PDPID);
+#endif
     // Set upload request header file path, used to save complete request header information
     qurl_core_setopt(core, QURL_OPT_UPLOAD_HEAD_FILE, QURL_APPS_HTTP_HEAD_FILE);
     // Set response header callback function
@@ -675,8 +746,10 @@ qurl_ecode_t qurl_http_app_get_range(void)
     }
 
     // Set necessary network parameters and URL
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
     // Set network ID (PDP context ID)
     qurl_core_setopt(core, QURL_OPT_NETWORK_ID, UNIR_HTTP_DEMP_PDPID);
+#endif
     // Set request URL, default HTTP:80 HTTPS:443
     //http://httpbin.org/#/Dynamic_data
     // This URL requires finding the Dynamic data option on the webpage, under which find /range/{numbytes}, click try it out and fill in a number,
@@ -761,6 +834,19 @@ static void unir_qurl_http_app_init(void *argv)
     qurl_ecode_t ret = QURL_OK;
 
     qosa_task_sleep_sec(10);
+#if (defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+    
+    qosa_sem_create(&wifi_sem, 0);
+    QOSA_ASSERT(wifi_sem != QOSA_NULL);
+    QLOGI("wifi_sem=%p\n", wifi_sem);
+    if(qurl_http_wifi_active() != 0)
+    {
+        QLOGE("wlan error");
+        return;
+    }
+    qosa_sem_wait(wifi_sem, QOSA_WAIT_FOREVER);
+    QLOGI("wlan actived!\n");
+#endif
     if (UNIR_HTTP_TEST == 1)
     {
         // HTTP GET test
